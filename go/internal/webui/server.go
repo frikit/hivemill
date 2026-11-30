@@ -95,11 +95,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w)
 		return
 	}
-	dbPath := s.cfg.DBPath
-	if s.cfg.DBPathFn != nil {
-		dbPath = s.cfg.DBPathFn()
-	}
-	c, err := data.Connect(dbPath)
+	c, err := data.Connect(s.dbPath())
 	if err != nil {
 		if errors.Is(err, data.ErrNoDB) {
 			writeError(w, http.StatusServiceUnavailable, "the factory database is not there yet (run `hivemill init`)")
@@ -116,6 +112,14 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, out)
+}
+
+// dbPath is the database for this request: DBPathFn when set, else DBPath.
+func (s *Server) dbPath() string {
+	if s.cfg.DBPathFn != nil {
+		return s.cfg.DBPathFn()
+	}
+	return s.cfg.DBPath
 }
 
 func methodNotAllowed(w http.ResponseWriter) {

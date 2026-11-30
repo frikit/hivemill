@@ -43,7 +43,7 @@ type Meta struct {
 // meta needs no table: the machine name is hm_config machine_name when the database can be read, else the host name.
 func (s *Server) meta() Meta {
 	machine := ""
-	if c, err := data.Connect(s.cfg.DBPath); err == nil {
+	if c, err := data.Connect(s.dbPath()); err == nil {
 		machine = cfg(c, "machine_name")
 		c.Close()
 	}

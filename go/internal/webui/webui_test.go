@@ -373,6 +373,13 @@ func TestMetaDefaultAndConfiguredHarnesses(t *testing.T) {
 	if m := decode[Meta](t, f.get("/api/v1/meta")); m.Machine != "box1" {
 		t.Errorf("machine %q", m.Machine)
 	}
+	// `hivemill ui` sets only DBPathFn; meta must read the machine name through it too.
+	fn := New(Config{Home: f.home, DBPathFn: func() string { return f.db }, Now: func() time.Time { return fixedNow }, Version: "test"})
+	rec := httptest.NewRecorder()
+	fn.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/meta", nil))
+	if m := decode[Meta](t, rec); m.Machine != "box1" {
+		t.Errorf("machine through DBPathFn %q", m.Machine)
+	}
 
 	hs, err := ParseHarnesses("claude-code, cursor")
 	if err != nil {
