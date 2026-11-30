@@ -2,6 +2,7 @@ package webui
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
@@ -280,7 +281,7 @@ func BuildOverview(c *data.Conn, now time.Time, f Filter) (*Overview, error) {
 			continue
 		}
 		if strings.HasPrefix(a.ref, "held:") {
-			heldAsk[a.task] = true
+			heldAsk[a.ref] = true
 		}
 		o.NeedsYou = append(o.NeedsYou, NeedsYou{Kind: "ask", ID: a.id, Project: project, Goal: a.goal, Task: a.task,
 			Title: title, Question: a.question, Asked: normTime(a.asked)})
@@ -303,7 +304,7 @@ func BuildOverview(c *data.Conn, now time.Time, f Filter) (*Overview, error) {
 			}
 			o.Running = append(o.Running, rr)
 		case heldForOwner(run):
-			if heldAsk[run.Task] {
+			if heldAsk[fmt.Sprintf("held:%s:%d", run.Task, run.Round)] { // the ref the runner files (hm heldRef)
 				continue
 			}
 			reason := firstText(run.MergeHold, run.FailReason, run.Outcome)
@@ -371,6 +372,10 @@ func BuildOverview(c *data.Conn, now time.Time, f Filter) (*Overview, error) {
 			}
 		case "cancelled":
 		default:
+			// Open work is the work of active goals: a done, cancelled or proposed goal's tasks are not pickable.
+			if goals[t.Goal].Status != "active" {
+				continue
+			}
 			o.Counts.Open++
 			openByProject[t.Project]++
 		}

@@ -196,14 +196,14 @@ func TestOverviewListsEachThingWhereItBelongs(t *testing.T) {
 	}
 
 	if len(o.Projects) != 2 || o.Projects[0].ID != "api" || o.Projects[0].Dispatches || o.Projects[1].ID != "www" || !o.Projects[1].Dispatches ||
-		o.Projects[1].GHRepo != "zz-test/www" || o.Projects[1].BaseBranch != "main" || o.Projects[1].OpenTasks != 3 {
+		o.Projects[1].GHRepo != "zz-test/www" || o.Projects[1].BaseBranch != "main" || o.Projects[1].OpenTasks != 2 { // T-5 belongs to a done goal: not open work
 		t.Errorf("projects: %+v", o.Projects)
 	}
 
 	if len(o.Recent) != 1 || o.Recent[0].Task != "T-3" || o.Recent[0].Outcome != "merged" || o.Recent[0].Time != "2026-11-28T09:00:00Z" {
 		t.Errorf("recent: %+v", o.Recent)
 	}
-	if o.Counts != (Counts{Running: 1, NeedsYou: 2, Open: 3, Done7d: 1}) {
+	if o.Counts != (Counts{Running: 1, NeedsYou: 2, Open: 2, Done7d: 1}) {
 		t.Errorf("counts: %+v", o.Counts)
 	}
 }
@@ -575,5 +575,32 @@ func TestDBPathFnIsResolvedPerRequest(t *testing.T) {
 	path = f.db // `hivemill init` made it after the server started
 	if code := get(); code != http.StatusOK {
 		t.Fatalf("after the database exists: %d", code)
+	}
+}
+
+func TestOverviewStaleHeldAskDoesNotHideTheCurrentHold(t *testing.T) {
+	f := newFixture(t)
+	f.project("www")
+	f.goal("G-1", "www", "active", "claude")
+	f.task("T-1", "G-1", "in_progress", "2026-11-30T09:00:00Z")
+	f.run(hm.Run{Task: "T-1", Goal: "G-1", Project: "www", State: hm.Held, Round: 2, MergeHold: "judge HOLD again"})
+	f.exec(`INSERT INTO hm_asks(ref, project, goal, task, question, asked_by, asked) VALUES(?,?,?,?,?,?,?)`,
+		"held:T-1:1", "www", "G-1", "T-1", "old hold", "runner", "2026-11-29T10:00:00Z")
+	o := decode[Overview](t, f.get("/api/v1/overview"))
+	if len(o.NeedsYou) != 2 || o.NeedsYou[1].Kind != "hold" || o.NeedsYou[1].Reason != "judge HOLD again" {
+		t.Errorf("needs_you: %+v", o.NeedsYou)
+	}
+}
+
+func TestOverviewOpenTasksCountOnlyActiveGoals(t *testing.T) {
+	f := newFixture(t)
+	f.project("www")
+	f.goal("G-1", "www", "active", "claude")
+	f.goal("G-2", "www", "cancelled", "claude")
+	f.task("T-1", "G-1", "todo", "2026-11-30T09:00:00Z")
+	f.task("T-2", "G-2", "todo", "2026-11-30T09:00:00Z")
+	o := decode[Overview](t, f.get("/api/v1/overview"))
+	if o.Counts.Open != 1 || len(o.Projects) != 1 || o.Projects[0].OpenTasks != 1 {
+		t.Errorf("counts %+v projects %+v", o.Counts, o.Projects)
 	}
 }
