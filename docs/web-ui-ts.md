@@ -41,4 +41,4 @@ The frontend is TypeScript built by esbuild into `go/internal/webui/dist/`. The 
 | Resources | `/resources` | `/api/v1/resources` | `hm_config`, `hm_sessions` | Machines and slots in use | planned |
 | Changelog | `/changelog` | `/api/v1/changelog` | `events` | Recent merged tasks and events, newest first | planned |
 
-The Overview answer is `{now, filter, needs_you, running, goals, projects, recent, counts}`. `counts` is `{running, needs_you, open, done_7d}`. Filters are `?project=` and `?harness=`.
+The Overview answer is `{now, filter, needs_you, running, goals, projects, recent, counts}`. `counts` is `{running, needs_you, open_tasks, done_7d}` (`done_7d` counts done tasks by their last update in the past 7 days). Filters are `?project=` and `?harness=`.

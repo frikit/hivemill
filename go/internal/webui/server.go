@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log"
 	"net/http"
 	"path"
 	"strings"
@@ -105,6 +106,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 	defer c.Close()
 	out, err := fn(s, c, r)
 	if err != nil {
+		log.Printf("webui: %s: %v", p, err)
 		writeError(w, http.StatusInternalServerError, "reading the database failed")
 		return
 	}

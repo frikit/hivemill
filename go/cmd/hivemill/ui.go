@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -51,10 +52,17 @@ func cmdUI(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "hivemill: ui: %s: %v\n", webui.HarnessesEnv, err)
 		return 2
 	}
-	host, err := hm.ObsListen(*listen, "", stderr)
-	if err != nil {
-		fmt.Fprintln(stderr, "hivemill:", err)
+	host := strings.TrimSpace(*listen)
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	ip := net.ParseIP(host)
+	if host != "localhost" && ip == nil {
+		fmt.Fprintf(stderr, "hivemill: ui: --listen takes an IP address or localhost, not %q\n", host)
 		return 2
+	}
+	if host != "localhost" && !ip.IsLoopback() {
+		fmt.Fprintf(stderr, "WARNING: hivemill ui listens on %s: the page is read-only but readable by anyone on that network\n", host)
 	}
 	env := hm.LoadEnv()
 	srv := webui.New(webui.Config{Home: env.Home, DBPath: env.DBPath(), Harnesses: harnesses})

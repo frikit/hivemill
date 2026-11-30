@@ -246,6 +246,46 @@ func TestOverviewHeldOnTheOwnerMergeIsNeedsYou(t *testing.T) {
 	}
 }
 
+func TestOverviewHeldRunWithItsAskIsListedOnce(t *testing.T) {
+	f := newFixture(t)
+	f.project("www")
+	f.goal("G-1", "www", "active", "claude")
+	f.task("T-1", "G-1", "in_progress", "2026-11-30T09:00:00Z")
+	f.run(hm.Run{Task: "T-1", Goal: "G-1", Project: "www", State: hm.Held, Round: 2, MergeHold: "judge HOLD"})
+	f.exec(`INSERT INTO hm_asks(ref, project, goal, task, question, asked_by, asked) VALUES(?,?,?,?,?,?,?)`,
+		"held:T-1:2", "www", "G-1", "T-1", "T-1 is held for you", "runner", "2026-11-30T10:00:00Z")
+	o := decode[Overview](t, f.get("/api/v1/overview"))
+	if len(o.NeedsYou) != 1 || o.NeedsYou[0].Kind != "ask" || o.Counts.NeedsYou != 1 {
+		t.Errorf("needs_you: %+v counts %+v", o.NeedsYou, o.Counts)
+	}
+}
+
+func TestOverviewHarnessFilterKeepsTasksThatHaveNotRunYet(t *testing.T) {
+	f := newFixture(t)
+	f.project("www")
+	f.goal("G-1", "www", "active", "claude")
+	f.goal("G-2", "www", "active", "claude")
+	f.task("T-1", "G-1", "in_progress", "2026-11-30T09:00:00Z")
+	f.task("T-2", "G-1", "todo", "2026-11-30T09:00:00Z")
+	f.task("T-3", "G-1", "ready", "2026-11-30T09:00:00Z")
+	f.task("T-4", "G-2", "in_progress", "2026-11-30T09:00:00Z")
+	f.session("s1", "T-1", "coder", "claude", "claude-x")
+	f.session("s4", "T-4", "coder", "codex", "gpt-x") // G-2's org says claude, its only session says codex
+	f.exec(`INSERT INTO hm_asks(ref, project, goal, task, question, asked_by, asked) VALUES('', '', '', '', 'which way?', 'planner', '2026-11-30T10:00:00Z')`)
+
+	o := decode[Overview](t, f.get("/api/v1/overview?harness=claude-code"))
+	if len(o.Goals) != 1 || o.Goals[0].ID != "G-1" || o.Goals[0].Tasks["todo"] != 1 || o.Goals[0].Tasks["ready"] != 1 || o.Counts.Open != 3 {
+		t.Errorf("claude-code: goals %+v counts %+v", o.Goals, o.Counts)
+	}
+	if len(o.NeedsYou) != 1 {
+		t.Errorf("a planner ask has no harness and stays: %+v", o.NeedsYou)
+	}
+	o = decode[Overview](t, f.get("/api/v1/overview?harness=codex"))
+	if len(o.Goals) != 1 || o.Goals[0].ID != "G-2" || o.Counts.Open != 1 {
+		t.Errorf("codex: goals %+v counts %+v", o.Goals, o.Counts)
+	}
+}
+
 func TestOverviewFilters(t *testing.T) {
 	f := newFixture(t)
 	fillOverview(f)

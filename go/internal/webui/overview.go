@@ -148,7 +148,7 @@ type runRow struct {
 }
 
 type askRow struct {
-	id, project, goal, task, question, asked string
+	id, ref, project, goal, task, question, asked string
 }
 
 const (
@@ -197,6 +197,8 @@ func BuildOverview(c *data.Conn, now time.Time, f Filter) (*Overview, error) {
 		}
 	}
 
+	// A task's harness is its sessions' harnesses; a goal's is its tasks' sessions', or its legacy org when none of
+	// them has run yet. A task without sessions (todo, ready, blocked) takes its goal's.
 	taskHarness := map[string]map[string]bool{}
 	for task, ss := range sessions {
 		set := map[string]bool{}
@@ -206,8 +208,8 @@ func BuildOverview(c *data.Conn, now time.Time, f Filter) (*Overview, error) {
 		taskHarness[task] = set
 	}
 	goalHarness := map[string]map[string]bool{}
-	for id, g := range goals {
-		goalHarness[id] = map[string]bool{HarnessOf("", "", g.Org): true}
+	for id := range goals {
+		goalHarness[id] = map[string]bool{}
 	}
 	for id, t := range tasks {
 		if g := goalHarness[t.Goal]; g != nil {
@@ -216,8 +218,34 @@ func BuildOverview(c *data.Conn, now time.Time, f Filter) (*Overview, error) {
 			}
 		}
 	}
+	for id, g := range goals {
+		if len(goalHarness[id]) == 0 {
+			goalHarness[id][HarnessOf("", "", g.Org)] = true
+		}
+	}
 	projectOK := func(p string) bool { return f.Project == "" || p == f.Project }
-	harnessTask := func(id string) bool { return f.Harness == "" || taskHarness[id][f.Harness] }
+	harnessTask := func(id string) bool {
+		if f.Harness == "" {
+			return true
+		}
+		if set := taskHarness[id]; len(set) > 0 {
+			return set[f.Harness]
+		}
+		t, ok := tasks[id]
+		return ok && goalHarness[t.Goal][f.Harness]
+	}
+	// An ask names a task, else a goal; one that names neither (a planner question) has no harness and stays.
+	harnessAsk := func(a askRow) bool {
+		switch {
+		case f.Harness == "":
+			return true
+		case a.task != "":
+			return harnessTask(a.task)
+		case a.goal != "":
+			return goalHarness[a.goal][f.Harness]
+		}
+		return true
+	}
 	runProject := func(run *hm.Run) string {
 		if run.Project != "" {
 			return run.Project
@@ -234,13 +262,18 @@ func BuildOverview(c *data.Conn, now time.Time, f Filter) (*Overview, error) {
 	o := &Overview{Now: utc(now), Filter: f, NeedsYou: []NeedsYou{}, Running: []RunningRun{}, Goals: []GoalLine{},
 		Projects: []ProjectLine{}, Recent: []RecentRun{}}
 
+	// The runner files an ask for every held run; that ask carries the hold, so the run is not listed a second time.
+	heldAsk := map[string]bool{}
 	for _, a := range asks {
 		project := a.project
 		if project == "" {
 			project = tasks[a.task].Project
 		}
-		if !projectOK(project) || !harnessTask(a.task) {
+		if !projectOK(project) || !harnessAsk(a) {
 			continue
+		}
+		if strings.HasPrefix(a.ref, "held:") {
+			heldAsk[a.task] = true
 		}
 		o.NeedsYou = append(o.NeedsYou, NeedsYou{Kind: "ask", ID: a.id, Project: project, Goal: a.goal, Task: a.task,
 			Title: tasks[a.task].Title, Question: a.question, Asked: normTime(a.asked)})
@@ -263,6 +296,9 @@ func BuildOverview(c *data.Conn, now time.Time, f Filter) (*Overview, error) {
 			}
 			o.Running = append(o.Running, rr)
 		case heldForOwner(run):
+			if heldAsk[run.Task] {
+				continue
+			}
 			reason := firstText(run.MergeHold, run.FailReason, run.Outcome)
 			since := firstText(normTime(run.Ended), normTime(row.updated))
 			o.NeedsYou = append(o.NeedsYou, NeedsYou{Kind: "hold", ID: run.Task, Project: runProject(run), Goal: runGoal(run),
@@ -473,7 +509,7 @@ func loadRuns(c *data.Conn) ([]runRow, error) {
 }
 
 func loadAsks(c *data.Conn) ([]askRow, error) {
-	rows, err := c.Query(`SELECT id, project, goal, task, question, asked FROM hm_asks WHERE status='open' ORDER BY id`)
+	rows, err := c.Query(`SELECT id, ref, project, goal, task, question, asked FROM hm_asks WHERE status='open' ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -482,7 +518,7 @@ func loadAsks(c *data.Conn) ([]askRow, error) {
 	for rows.Next() {
 		var id int64
 		var a askRow
-		if err := rows.Scan(&id, &a.project, &a.goal, &a.task, &a.question, &a.asked); err != nil {
+		if err := rows.Scan(&id, &a.ref, &a.project, &a.goal, &a.task, &a.question, &a.asked); err != nil {
 			return nil, err
 		}
 		a.id = strconv.FormatInt(id, 10)
