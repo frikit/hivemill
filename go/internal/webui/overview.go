@@ -269,6 +269,13 @@ func BuildOverview(c *data.Conn, now time.Time, f Filter) (*Overview, error) {
 		if project == "" {
 			project = tasks[a.task].Project
 		}
+		if project == "" {
+			project = goals[a.goal].Project
+		}
+		title := tasks[a.task].Title
+		if title == "" {
+			title = goals[a.goal].Title
+		}
 		if !projectOK(project) || !harnessAsk(a) {
 			continue
 		}
@@ -276,7 +283,7 @@ func BuildOverview(c *data.Conn, now time.Time, f Filter) (*Overview, error) {
 			heldAsk[a.task] = true
 		}
 		o.NeedsYou = append(o.NeedsYou, NeedsYou{Kind: "ask", ID: a.id, Project: project, Goal: a.goal, Task: a.task,
-			Title: tasks[a.task].Title, Question: a.question, Asked: normTime(a.asked)})
+			Title: title, Question: a.question, Asked: normTime(a.asked)})
 	}
 
 	var recent []runRow

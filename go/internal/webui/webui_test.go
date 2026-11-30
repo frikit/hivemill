@@ -535,3 +535,38 @@ func TestStaticHeadAndLoopback(t *testing.T) {
 		t.Errorf("test server host %q", host)
 	}
 }
+
+func TestOverviewAskThatNamesOnlyAGoalFollowsTheGoalProject(t *testing.T) {
+	f := newFixture(t)
+	f.project("www")
+	f.project("other")
+	f.goal("G-1", "www", "active", "claude")
+	f.exec(`INSERT INTO hm_asks(ref, project, goal, task, question, asked_by, asked) VALUES('', '', 'G-1', '', 'scope?', 'planner', '2026-11-30T10:00:00Z')`)
+
+	o := decode[Overview](t, f.get("/api/v1/overview?project=www"))
+	if len(o.NeedsYou) != 1 || o.NeedsYou[0].Project != "www" || o.NeedsYou[0].Title != "goal G-1" {
+		t.Errorf("project www: %+v", o.NeedsYou)
+	}
+	o = decode[Overview](t, f.get("/api/v1/overview?project=other"))
+	if len(o.NeedsYou) != 0 {
+		t.Errorf("project other must not see it: %+v", o.NeedsYou)
+	}
+}
+
+func TestDBPathFnIsResolvedPerRequest(t *testing.T) {
+	f := newFixture(t)
+	path := filepath.Join(f.home, "later.db")
+	srv := New(Config{Home: f.home, DBPathFn: func() string { return path }, Now: func() time.Time { return fixedNow }, Version: "test"})
+	get := func() int {
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/overview", nil))
+		return rec.Code
+	}
+	if code := get(); code != http.StatusServiceUnavailable {
+		t.Fatalf("before the database exists: %d", code)
+	}
+	path = f.db // `hivemill init` made it after the server started
+	if code := get(); code != http.StatusOK {
+		t.Fatalf("after the database exists: %d", code)
+	}
+}

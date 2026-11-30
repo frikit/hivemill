@@ -24,9 +24,10 @@ var distFS embed.FS
 
 // Config is what a Server needs. Now is the clock of every query (tests inject one); nil means time.Now.
 type Config struct {
-	Home      string   // the factory home (FACTORY_HOME)
-	DBPath    string   // the factory database; opened read-only per request
-	Harnesses []string // the harnesses the UI offers (ParseHarnesses)
+	Home      string        // the factory home (FACTORY_HOME)
+	DBPath    string        // the factory database; opened read-only per request
+	DBPathFn  func() string // when set, resolves the database path on every request (the file may appear after start)
+	Harnesses []string      // the harnesses the UI offers (ParseHarnesses)
 	Now       func() time.Time
 	Version   string // "" = the build version
 }
@@ -94,7 +95,11 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w)
 		return
 	}
-	c, err := data.Connect(s.cfg.DBPath)
+	dbPath := s.cfg.DBPath
+	if s.cfg.DBPathFn != nil {
+		dbPath = s.cfg.DBPathFn()
+	}
+	c, err := data.Connect(dbPath)
 	if err != nil {
 		if errors.Is(err, data.ErrNoDB) {
 			writeError(w, http.StatusServiceUnavailable, "the factory database is not there yet (run `hivemill init`)")

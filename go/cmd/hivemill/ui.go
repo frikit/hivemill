@@ -65,7 +65,8 @@ func cmdUI(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "WARNING: hivemill ui listens on %s: the page is read-only but readable by anyone on that network\n", host)
 	}
 	env := hm.LoadEnv()
-	srv := webui.New(webui.Config{Home: env.Home, DBPath: env.DBPath(), Harnesses: harnesses})
+	// The path is resolved per request: `hivemill init` may create db/factory.db after the UI started.
+	srv := webui.New(webui.Config{Home: env.Home, DBPathFn: func() string { return hm.LoadEnv().DBPath() }, Harnesses: harnesses})
 
 	ln, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(*port)))
 	if err != nil {
@@ -78,7 +79,8 @@ func cmdUI(args []string, stdout, stderr io.Writer) int {
 	if uiListening != nil {
 		uiListening(ln.Addr())
 	}
-	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	hs := &http.Server{Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second,
+		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}
 	done := make(chan error, 1)
 	go func() { done <- hs.Serve(ln) }()
 	select {
