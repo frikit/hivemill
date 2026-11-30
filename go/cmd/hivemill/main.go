@@ -34,6 +34,7 @@
 //	hivemill planner done ID [ID...] [--note TEXT]     close planner work rows (planner status lists the open ones)
 //	hivemill ask add|list|answer|withdraw              the owner queue
 //	hivemill digest [--date D] [--json] [--send]        the morning digest of one day (default yesterday)
+//	hivemill ui [--listen HOST] [--port N]   read-only web UI of a runner home (JSON API + embedded frontend), default 127.0.0.1:7470
 //	hivemill obs [--listen HOST] [--port N] [--json] | obs pull --from HOST:PATH | obs sources   read-only page, multi-machine roll-up
 //	hivemill obs --hub [--peers URL,URL] [--listen HOST] [--port N]   only the All factories page, over other factories' obs
 //	hivemill otel export [--since D] [--endpoint URL] [--pulled] [--dry-run]       tasks as OpenTelemetry traces
@@ -75,6 +76,7 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		"ask add|list|answer|withdraw | digest [--date YYYY-MM-DD] [--json] [--send] | pr create|ready | " +
 		"guard --home DIR --role ROLE | guard export | check public-text --home DIR REMOTE URL | affected --base REF | " +
 		"proofs touched --base REF [--root DIR] [--ios-dir DIR --xcode-workspace PATH|--xcode-project PATH --xcode-scheme NAME] | " +
+		"ui [--listen HOST] [--port N] | " +
 		"obs [--listen HOST] [--port N] [--json] | obs --hub [--peers URL,URL] | obs pull --from HOST:PATH [--as NAME] | obs sources | " +
 		"otel export [--since D] [--endpoint URL] [--pulled] [--dry-run]"
 	if len(args) > 0 && args[0] == "guard" && !isGuardExport(args) { // a hook: its arguments and stdin are the guard's, never a help request
@@ -106,6 +108,8 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 		return cmdAffected(args[1:], stdout, stderr)
 	case "proofs": // a project's gate command: no runner, any actor
 		return cmdProofs(args[1:], stdout, stderr)
+	case "ui": // read-only, opens the DB per request itself: never the runner (which opens it read-write)
+		return cmdUI(args[1:], stdout, stderr)
 	case "obs": // a hub over the peers named on the command line: read-only, no runner, so no factory is needed here
 		if hubWithoutRunner(args[1:]) {
 			return cmdObsHub(args[1:], nil, stdout, stderr)

@@ -4,6 +4,8 @@
 
 A small web page that shows what the factory is doing: goals, tasks, agents, resources, throughput, quality and token cost. It is started with `factory serve`.
 
+For a runner-only home see [web-ui-ts.md](web-ui-ts.md): `hivemill ui`, a read-only Go JSON API with an embedded TypeScript frontend.
+
 ## What it is
 
 - **Read-only.** It only shows information. There are no buttons that act: you cannot spawn, stop, merge or change settings from it. It answers only GET and HEAD requests.
